@@ -96,7 +96,7 @@ export default function CourseManager({ course }: { course: any }) {
       return
     }
 
-    if (confirm('Submit this course for admin approval?')) {
+    if (confirm('Are you sure you want to request deletion for this course? This action cannot be undone.')) {
       const res = await fetch(`/api/courses/${course.id}/submit`, {
         method: 'POST',
       })
@@ -109,6 +109,22 @@ export default function CourseManager({ course }: { course: any }) {
       }
     }
   }
+
+  const handleDeleteRequest = async () => {
+    if (confirm('Are you sure you want to request deletion for this course? This will notify the admin for approval.')) {
+      const res = await fetch(`/api/teacher/courses/${course.id}/request-deletion`, {
+        method: 'POST',
+      });
+
+      if (res.ok) {
+        toast.success('Deletion request submitted. An admin will review it shortly.');
+        router.refresh();
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to submit deletion request.');
+      }
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     const badges = {
@@ -304,6 +320,12 @@ export default function CourseManager({ course }: { course: any }) {
                 </span>
               </div>
             </div>
+            <button
+              onClick={handleDeleteRequest}
+              className="mt-6 w-full px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-semibold"
+            >
+              Request Deletion
+            </button>
           </div>
 
           {polling && (

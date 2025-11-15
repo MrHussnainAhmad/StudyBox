@@ -98,6 +98,7 @@ model Course {
   adminApproved            Boolean   @default(false)
   rejectedAt               DateTime? // For scheduled deletion
   rejectionReason          String?
+  status                   CourseStatus @default(DRAFT)
   
   // Teacher
   teacherId                String    @db.ObjectId
@@ -113,6 +114,12 @@ model Course {
   certificates             Certificate[]
   
   @@map("courses")
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  PENDING_DELETION
 }
 
 enum CourseType {
