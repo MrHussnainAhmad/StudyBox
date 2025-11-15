@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
-import jwt from 'jsonwebtoken'
 
 export default async function VerifyCertificatePage({ 
   params 
@@ -11,58 +10,24 @@ export default async function VerifyCertificatePage({
   
   let certificate = null
   let error = null
-  let decodedToken = null
 
   try {
-    // Find all certificates
-    const allCertificates = await prisma.certificate.findMany({
+    // ✅ Find by shortCode
+    certificate = await prisma.certificate.findUnique({
+      where: { shortCode: token },
       include: {
         student: { select: { name: true, email: true } },
         course: { select: { title: true } },
       },
     })
 
-    // Find certificate where stored token starts with provided token
-    const matchingCerts = allCertificates.filter(cert => 
-      cert.verificationToken.startsWith(token)
-    )
-
-    if (matchingCerts.length === 0) {
+    if (!certificate) {
       error = 'Certificate not found'
-    } else if (matchingCerts.length > 1) {
-      // Multiple matches - try to decode token to find exact match
-      console.warn('Multiple certificate matches found for token:', token)
-      certificate = matchingCerts[0] // Use first match
-    } else {
-      certificate = matchingCerts[0]
-    }
-
-    // Try to decode the full token for additional verification
-    if (certificate) {
-      try {
-        decodedToken = jwt.verify(certificate.verificationToken, process.env.NEXTAUTH_SECRET!) as any
-        
-        // Verify the decoded data matches the certificate
-        if (decodedToken.studentId !== certificate.studentId || 
-            decodedToken.courseId !== certificate.courseId) {
-          console.error('Token mismatch:', {
-            tokenStudentId: decodedToken.studentId,
-            certStudentId: certificate.studentId,
-            tokenCourseId: decodedToken.courseId,
-            certCourseId: certificate.courseId
-          })
-          error = 'Certificate verification failed'
-          certificate = null
-        }
-      } catch (jwtError) {
-        console.error('JWT verification failed:', jwtError)
-        // Continue anyway - token might be expired but cert is still valid
-      }
     }
 
   } catch (err) {
     console.error('Verification error:', err)
-    error = 'Invalid verification token'
+    error = 'An error occurred during verification'
   }
 
   if (error || !certificate) {
@@ -75,11 +40,8 @@ export default async function VerifyCertificatePage({
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-4">Verification Failed</h1>
-          <p className="text-gray-600 mb-6">{error || 'Certificate not found'}</p>
-          <Link
-            href="/"
-            className="inline-block px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition font-semibold"
-          >
+          <p className="text-gray-600 mb-6">{error}</p>
+          <Link href="/" className="inline-block px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition font-semibold">
             Go to Homepage
           </Link>
         </div>
@@ -127,7 +89,7 @@ export default async function VerifyCertificatePage({
             <div className="flex justify-between items-center">
               <span className="text-gray-700 font-medium">Certificate ID:</span>
               <span className="font-mono text-xs text-gray-600 bg-white px-3 py-1 rounded">
-                {certificate.verificationToken.slice(0, 24)}...
+                {certificate.shortCode}
               </span>
             </div>
           </div>

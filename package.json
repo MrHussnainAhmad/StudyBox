@@ -27,6 +27,7 @@
     "git-pages": "^0.8.1",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.553.0",
+    "nanoid": "^5.1.6",
     "next": "16.0.3",
     "next-auth": "^4.24.13",
     "next-cloudinary": "^6.17.5",

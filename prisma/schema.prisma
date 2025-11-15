@@ -39,6 +39,7 @@ model User {
   earnings         Earning[]
   comments         Comment[]
   quizAttempts     QuizAttempt[]
+  payoutRequests   PayoutRequest[]  // NEW
   
   @@map("users")
 }
@@ -320,6 +321,38 @@ enum EarningStatus {
 }
 
 // ============================================
+// PAYOUT REQUEST MODEL (NEW)
+// ============================================
+model PayoutRequest {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  teacherId   String        @db.ObjectId
+  teacher     User          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  
+  amount      Float         // Amount teacher wants to withdraw
+  status      PayoutStatus  @default(PENDING)
+  
+  // Optional details
+  bankDetails String?       // Teacher's bank info
+  notes       String?       // Teacher's note
+  
+  requestedAt DateTime      @default(now())
+  approvedAt  DateTime?
+  processedAt DateTime?     // When admin marks as completed
+  rejectedAt  DateTime?
+  
+  adminNotes  String?       // Admin's reason for rejection/notes
+  
+  @@map("payout_requests")
+}
+
+enum PayoutStatus {
+  PENDING
+  APPROVED
+  COMPLETED
+  REJECTED
+}
+
+// ============================================
 // REVIEW MODEL
 // ============================================
 model Review {
@@ -373,7 +406,8 @@ model Certificate {
   student             User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
   
   pdfUrl              String   // Cloudinary URL
-  verificationToken   String   @unique // JWT or hash for verification
+  verificationToken   String   @unique // Full JWT for data integrity
+  shortCode           String   @unique // Short code for clean URLs (12 chars)
   
   grade               Float    // Final grade percentage
   

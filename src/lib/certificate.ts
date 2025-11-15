@@ -2,6 +2,10 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { prisma } from "./prisma";
 import jwt from "jsonwebtoken";
 import cloudinary from "./cloudinary";
+import { customAlphabet } from 'nanoid'; // Install: npm install nanoid
+
+// Generate short, unique codes
+const nanoid = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 12);
 
 export async function generateCertificate(
   studentId: string,
@@ -177,7 +181,7 @@ export async function generateCertificate(
     color: rgb(0.4, 0.4, 0.4),
   });
 
-  // --- UPDATED ADMIN SIGNATURE ---
+  // Admin signature
   const adminSig = assets.find((a) => a.type === "ADMIN_SIGNATURE");
   if (adminSig) {
     try {
@@ -192,14 +196,14 @@ export async function generateCertificate(
         x: 100,
         y: 80,
         width: 100,
-        height: 60, // Updated
+        height: 60,
       });
     } catch (error) {
       console.error("Failed to embed signature:", error);
     }
   }
 
-  // --- UPDATED STUDYBOX LOGO ---
+  // StudyBox logo
   const studyBoxLogo = assets.find((a) => a.type === "STUDYBOX_LOGO");
   if (studyBoxLogo) {
     try {
@@ -214,7 +218,7 @@ export async function generateCertificate(
         x: 650,
         y: 80,
         width: 100,
-        height: 90, // Updated
+        height: 90,
       });
     } catch (error) {
       console.error("Failed to embed logo:", error);
@@ -229,7 +233,7 @@ export async function generateCertificate(
     });
   }
 
-  // --- UPDATED COLLABORATOR LOGOS ---
+  // Collaborator logos
   const collabLogos = assets.filter((a) => a.type === "COLLABORATOR_LOGO");
   let logoX = 370;
   for (const logo of collabLogos.slice(0, 2)) {
@@ -245,7 +249,7 @@ export async function generateCertificate(
         x: logoX,
         y: 85,
         width: 60,
-        height: 60, // Updated
+        height: 60,
       });
 
       logoX += 80;
@@ -271,34 +275,35 @@ export async function generateCertificate(
     color: rgb(0.5, 0.5, 0.5),
   });
 
-  // Around line 267 - Update verification token generation
+  // ✅ Generate BOTH tokens
   const verificationToken = jwt.sign(
     {
       studentId,
       courseId,
-      studentName: student.name, // Add for debugging
+      studentName: student.name,
       issuedAt: new Date().toISOString(),
     },
     process.env.NEXTAUTH_SECRET!,
     { expiresIn: "10y" }
   );
 
-  // Use first 48 characters for URL (more unique)
-  const shortToken = verificationToken.slice(0, 48);
-  const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL}/verify/${shortToken}`;
+  // ✅ Generate short code (12 characters - clean for URLs)
+  const shortCode = nanoid();
+  const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL}/verify/${shortCode}`;
 
+  // Short, clean URL on certificate
   page.drawText(`Verify: ${verifyUrl}`, {
     x: 50,
     y: 30,
-    size: 8,
+    size: 9,
     font: regularFont,
     color: rgb(0.5, 0.5, 0.5),
   });
 
-  page.drawText(`Certificate ID: ${verificationToken.slice(0, 16)}`, {
+  page.drawText(`Certificate ID: ${shortCode}`, {
     x: 600,
     y: 30,
-    size: 8,
+    size: 9,
     font: regularFont,
     color: rgb(0.5, 0.5, 0.5),
   });
@@ -324,13 +329,14 @@ export async function generateCertificate(
       .end(Buffer.from(pdfBytes));
   });
 
-  // Save certificate record
+  // ✅ Save certificate with BOTH tokens
   await prisma.certificate.create({
     data: {
       courseId,
       studentId,
       pdfUrl: uploadResult.secure_url,
-      verificationToken,
+      verificationToken, // Full JWT
+      shortCode,         // Short code for URLs
       grade: enrollment.progressPercent,
     },
   });
