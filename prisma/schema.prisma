@@ -1,0 +1,398 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url       = env("DATABASE_URL")
+}
+
+// ============================================
+// USER MODEL (Admin, Teacher, Student)
+// ============================================
+model User {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  email            String    @unique
+  name             String
+  password         String    // bcrypt hash
+  role             Role      @default(STUDENT)
+  
+  // Profile fields
+  image            String?
+  dateOfBirth      DateTime?
+  fatherName       String?
+  
+  // Teacher-specific
+  verified         Boolean   @default(false) // For teacher approval
+  bio              String?
+  
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  
+  // Relations
+  courses          Course[]
+  enrollments      Enrollment[]
+  reviews          Review[]
+  certificates     Certificate[]
+  teacherApplication TeacherApplication?
+  earnings         Earning[]
+  comments         Comment[]
+  quizAttempts     QuizAttempt[]
+  
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+// ============================================
+// TEACHER APPLICATION MODEL
+// ============================================
+model TeacherApplication {
+  id               String              @id @default(auto()) @map("_id") @db.ObjectId
+  userId           String              @unique @db.ObjectId
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  cvUrl            String
+  certificateUrls  String[]            // Skill certificates
+  status           ApplicationStatus   @default(PENDING)
+  
+  submittedAt      DateTime            @default(now())
+  reviewedAt       DateTime?
+  rejectionReason  String?
+  
+  @@map("teacher_applications")
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ============================================
+// COURSE MODEL
+// ============================================
+model Course {
+  id                       String    @id @default(auto()) @map("_id") @db.ObjectId
+  title                    String
+  description              String
+  thumbnailUrl             String
+  certificateBackgroundUrl String?   // 16:9 image uploaded by teacher
+  
+  // Pricing
+  type                     CourseType @default(FREE)
+  price                    Float     @default(0) // Max $4.00
+  discount                 Float     @default(0) // Admin can add discount
+  
+  // Duration & Access
+  durationDays             Int       @default(30)
+  extraWarningDays         Int       @default(7)
+  
+  // Approval & Publishing
+  published                Boolean   @default(false)
+  adminApproved            Boolean   @default(false)
+  rejectedAt               DateTime? // For scheduled deletion
+  rejectionReason          String?
+  
+  // Teacher
+  teacherId                String    @db.ObjectId
+  teacher                  User      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  
+  // Relations
+  videos                   Video[]
+  enrollments              Enrollment[]
+  reviews                  Review[]
+  certificates             Certificate[]
+  
+  @@map("courses")
+}
+
+enum CourseType {
+  FREE
+  PAID
+}
+
+// ============================================
+// VIDEO MODEL
+// ============================================
+model Video {
+  id              String        @id @default(auto()) @map("_id") @db.ObjectId
+  courseId        String        @db.ObjectId
+  course          Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  order           Int           // Video sequence in course
+  duration        Int           // Duration in seconds
+  
+  // Video provider
+  provider        VideoProvider @default(MUX)
+  muxAssetId      String?
+  muxPlaybackId   String?
+  apiVideoId      String?
+  
+  // Processing status
+  status          VideoStatus   @default(PROCESSING)
+  uploadProgress  Int           @default(0)
+  errorMessage    String?
+  
+  // Engagement
+  ratingAvg       Float     @default(0)
+  ratingCount     Int       @default(0)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  quiz            Quiz?
+  comments        Comment[]
+  
+  @@map("videos")
+}
+
+enum VideoProvider {
+  MUX
+  API_VIDEO
+}
+
+enum VideoStatus {
+  PROCESSING
+  READY
+  ERROR
+}
+
+// ============================================
+// QUIZ MODEL (MCQ only)
+// ============================================
+model Quiz {
+  id              String          @id @default(auto()) @map("_id") @db.ObjectId
+  videoId         String          @unique @db.ObjectId
+  video           Video           @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  
+  questions       QuizQuestion[]
+  passingScore    Int             @default(70) // Percentage
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  // Relations
+  attempts        QuizAttempt[]
+  
+  @@map("quizzes")
+}
+
+type QuizQuestion {
+  id              String
+  text            String
+  choices         String[]
+  correctAnswer   Int      // Index of correct choice (0-based)
+  points          Int      @default(1)
+}
+
+// ============================================
+// QUIZ ATTEMPT (Enforce one attempt per student)
+// ============================================
+model QuizAttempt {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  quizId      String       @db.ObjectId
+  quiz        Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  
+  studentId   String       @db.ObjectId
+  student     User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  score       Float        // Percentage
+  answers     QuizAnswer[]
+  passed      Boolean      @default(false)
+  
+  attemptedAt DateTime     @default(now())
+  
+  @@unique([quizId, studentId]) // One attempt per student per quiz
+  @@map("quiz_attempts")
+}
+
+type QuizAnswer {
+  questionId      String
+  selectedAnswer  Int
+  correct         Boolean
+}
+
+// ============================================
+// ENROLLMENT MODEL
+// ============================================
+model Enrollment {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  courseId        String    @db.ObjectId
+  course          Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  studentId       String    @db.ObjectId
+  student         User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  // Progress tracking
+  progressPercent Float     @default(0)
+  completedVideos String[]  @db.ObjectId // Array of video IDs
+  
+  // Access control
+  startedAt       DateTime  @default(now())
+  expiresAt       DateTime  // startedAt + durationDays + extraWarningDays
+  accessExpired   Boolean   @default(false)
+  
+  // Payment
+  paymentId       String?   @db.ObjectId
+  payment         Payment?  @relation(fields: [paymentId], references: [id])
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@unique([courseId, studentId]) // One enrollment per student per course
+  @@map("enrollments")
+}
+
+// ============================================
+// PAYMENT MODEL (Stripe)
+// ============================================
+model Payment {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  stripePaymentId   String   @unique
+  stripeSessionId   String?
+  
+  amount            Float    // Amount paid
+  currency          String   @default("usd")
+  status            PaymentStatus @default(PENDING)
+  
+  courseId          String   @db.ObjectId
+  studentId         String   @db.ObjectId
+  
+  createdAt         DateTime @default(now())
+  
+  // Relations
+  enrollments       Enrollment[]
+  
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ============================================
+// EARNING MODEL (Teacher earnings)
+// ============================================
+model Earning {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  teacherId   String      @db.ObjectId
+  teacher     User        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  
+  courseId    String      @db.ObjectId
+  amount      Float       // $2 per paid enrollment
+  
+  status      EarningStatus @default(PENDING)
+  paidOut     Boolean     @default(false)
+  paidOutAt   DateTime?
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("earnings")
+}
+
+enum EarningStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+
+// ============================================
+// REVIEW MODEL
+// ============================================
+model Review {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  courseId    String   @db.ObjectId
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  studentId   String   @db.ObjectId
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  rating      Int      // 1-5
+  comment     String?
+  visible     Boolean  @default(true) // Moderation toggle
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([courseId, studentId]) // One review per student per course
+  @@map("reviews")
+}
+
+// ============================================
+// COMMENT MODEL (Video comments & replies)
+// ============================================
+model Comment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  videoId     String   @db.ObjectId
+  video       Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  
+  userId      String   @db.ObjectId
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  content     String
+  parentId    String?  @db.ObjectId // For replies
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("comments")
+}
+
+// ============================================
+// CERTIFICATE MODEL
+// ============================================
+model Certificate {
+  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
+  courseId            String   @db.ObjectId
+  course              Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  studentId           String   @db.ObjectId
+  student             User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  pdfUrl              String   // Cloudinary URL
+  verificationToken   String   @unique // JWT or hash for verification
+  
+  grade               Float    // Final grade percentage
+  
+  issuedAt            DateTime @default(now())
+  
+  @@unique([courseId, studentId]) // One certificate per student per course
+  @@map("certificates")
+}
+
+// ============================================
+// CERTIFICATE ASSETS (Admin uploads)
+// ============================================
+model CertificateAsset {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  
+  type        AssetType
+  url         String
+  name        String
+  
+  uploadedAt  DateTime @default(now())
+  
+  @@map("certificate_assets")
+}
+
+enum AssetType {
+  ADMIN_SIGNATURE
+  COLLABORATOR_LOGO
+  STUDYBOX_LOGO
+}
